@@ -120,7 +120,7 @@ while (Date.now() - t0 < DURATA && !fine) {
       if (fatte > 2 && fotoAnte < 4) { await foto(p, `tel_2_anteprima_${i}_${fotoAnte}`); if (!fotoAnte) await foto(tv, 'tv_3b_anteprima_telefono'); fotoAnte++; }
       await p.mouse.click(pt.x, pt.y);
       fatte++;
-      if (fatte > 6 && !fotoBarra) {
+      if (fatte > 14 && !fotoBarra) {
         fotoBarra = true;
         await tv.waitForTimeout(1100);
         await foto(tv, 'tv_5_barra_dadi');
@@ -129,13 +129,20 @@ while (Date.now() - t0 < DURATA && !fine) {
           await p.click('.pista .bsch');
           await p.waitForTimeout(300);
           await foto(p, 'tel_6_scheda_ordine');
+          await tv.waitForTimeout(600);
+          await foto(tv, 'tv_6_ordine');
           await p.click('#scheda [data-t="cronaca"]');
           await p.waitForTimeout(300);
           await foto(p, 'tel_6_scheda_cronaca');
+          await tv.waitForTimeout(600);
+          await foto(tv, 'tv_6_cronaca');
+          console.log('turni nella cronaca:', await p.locator('#scheda .log h3').count());
           const righe = await p.locator('#scheda .log div').count();
           console.log('righe di cronaca nella scheda:', righe);
           await p.click('#scheda [data-t=""]');
           console.log('scheda chiusa:', (await p.locator('#scheda').count()) === 0);
+          await tv.waitForTimeout(600);
+          await foto(tv, 'tv_6_chiusa');
         }
       }
     } else {

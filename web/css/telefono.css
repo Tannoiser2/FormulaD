@@ -129,3 +129,13 @@ body.gara #app { max-width: none; height: 100%; display: block; }
 #scheda .riga.via { opacity: .55; }
 #scheda .riga { font-size: 22px; padding: 6px 8px; }
 #scheda .log { font-size: 19px; }
+#scheda .origa { border-radius: 10px; padding: 3px 4px 5px 4px; margin-bottom: 4px; background: #11141b; }
+#scheda .origa.turno { background: #3a0f12; outline: 1px solid #e11a1f; }
+#scheda .origa.io { outline: 2px solid #ffd21a; }
+#scheda .origa.via { opacity: .6; }
+#scheda .origa .riga { padding: 2px 4px; font-size: 21px; }
+#scheda .origa .zone { padding: 0 4px; }
+#scheda .origa .zona { font-size: 12px; }
+#scheda .origa .zona b { font-size: 20px; }
+#scheda .extra { color: #ffb347; font-size: 15px; padding: 2px 6px 0; font-weight: 500; }
+#scheda .log h3 { font-family: 'Racing', sans-serif; font-weight: 400; color: #ff6a5b; font-size: 22px; margin: 12px 0 2px; border-bottom: 2px solid #e11a1f; }

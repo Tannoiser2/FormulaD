@@ -294,6 +294,7 @@ func _solo_velo() -> void:
 
 func _al_menu() -> void:
 	hud.nascondi_qr()
+	hud.tv_scheda("")
 	menu.camp_gp = {}
 	_connessi.clear()
 	if editor.visible:
@@ -558,6 +559,8 @@ func _apri_gara() -> void:
 		c.queue_free()
 	_log.clear()
 	_cr.clear()
+	hud.cr_voci.clear()
+	hud.tv_scheda("")
 	mondo.carica_pista(motore.pista)
 	for a in motore.s.auto:
 		mondo.metti_auto(a.i, a.pilota, a.nome, a.c)
@@ -701,8 +704,14 @@ func _apri_editor() -> void:
 func _mostra(ev: Array) -> void:
 	for e in ev:
 		match e.t:
+			"turno":
+				hud.voce_turno(int(e.n))
+				_cr.append("§Turno %d" % int(e.n))
 			"msg":
 				hud.cronaca(e.testo, e.tipo)
+				_cr.append(e.testo)
+				if _cr.size() > 150:
+					_cr.pop_front()
 				_log.append(e.testo)
 				if _log.size() > 8:
 					_log.pop_front()
@@ -822,7 +831,9 @@ func _pubblica(vista: Dictionary, ev: Array) -> void:
 	for e in ev:
 		if e.t == "msg":
 			cr.append(e.testo)
-	d["cr"] = cr.slice(max(0, cr.size() - 30))
+		elif e.t == "turno":
+			cr.append("§Turno %d" % int(e.n))
+	d["cr"] = cr.slice(max(0, cr.size() - 60))
 	d["vel"] = mondo.velocita
 	d["iw"] = int(motore.pista.img.x)
 	# dove stanno le auto, in pixel del tabellone (per la mappa sui telefoni)
@@ -900,6 +911,11 @@ func _evento_rete(e: Dictionary) -> void:
 			if str(e.get("k")) == "az":
 				_coda_azioni.append(e)
 				_prova_azioni()
+			elif str(e.get("k")) == "vedi":
+				# un telefono mostra (o nasconde) sulla TV l'ordine con i danni o la cronaca; le richieste vecchie si scartano
+				var rq = JSON.parse_string(str(e.get("p", "")))
+				if rq is Dictionary and absf(Time.get_unix_time_from_system() * 1000.0 - float(rq.get("t", 0))) < 120000.0 and motore != null:
+					hud.tv_scheda(str(rq.get("c", "")))
 		"dentro":
 			modo = "ospite"
 			menu.visible = false

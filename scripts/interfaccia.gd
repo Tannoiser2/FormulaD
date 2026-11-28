@@ -20,6 +20,10 @@ var plancia_info: Label
 var plancia: Plancia
 var plancia_nome: Label
 var p_dado: PanelContainer
+var p_tv: PanelContainer        # sulla TV: l'ordine con i danni o la cronaca a turni, quando un telefono li richiama
+var _tv_corpo: VBoxContainer
+var tv_cosa := ""
+var cr_voci: Array = []         # la cronaca: righe di testo e intestazioni di turno ("§Turno 3")
 var tavolo := false             # la TV fa da tavolo: i piloti guardano il cellulare, niente colonna a destra
 var p_barra: PanelContainer     # in modo tavolo: la barra dei dadi in basso, che appare solo quando serve
 var hb_barra: HBoxContainer
@@ -218,7 +222,23 @@ func _ready() -> void:
 	add_child(p_barra)
 	hb_barra = UI.riga(18)
 	p_barra.add_child(hb_barra)
-	_pannelli = [barra, p_ass, p_sx, p_cron, p_azione, p_plancia, p_dado, p_barra]
+	p_tv = UI.pannello(UI.FONDO, UI.ROSSO, 14, 3, 12)
+	p_tv.anchor_left = 0.5
+	p_tv.anchor_right = 0.5
+	p_tv.anchor_top = 0.5
+	p_tv.anchor_bottom = 0.5
+	p_tv.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	p_tv.grow_vertical = Control.GROW_DIRECTION_BOTH
+	p_tv.visible = false
+	add_child(p_tv)
+	var scorri_tv := ScrollContainer.new()
+	scorri_tv.custom_minimum_size = Vector2(1240, 760)
+	scorri_tv.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	p_tv.add_child(scorri_tv)
+	_tv_corpo = UI.colonna(6)
+	_tv_corpo.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scorri_tv.add_child(_tv_corpo)
+	_pannelli = [barra, p_ass, p_sx, p_cron, p_azione, p_plancia, p_dado, p_barra, p_tv]
 
 ## Vero se il punto è sopra un pannello: lì i tocchi non devono muovere il tabellone.
 ## Il QR code della stanza TV + telefoni in basso a sinistra, per rientrare se un telefono perde la gara.
@@ -339,6 +359,8 @@ func aggiorna(vista: Dictionary, mie: Array) -> void:
 	if tavolo and v.att != null and str(v.fase) != "fine":
 		info = "Tocca a %s  -  " % str(v.auto[int(v.att.auto)].n) + info
 	barra_info.text = info
+	if tv_cosa == "ordine":
+		_tv_disegna.call_deferred()
 	if str(v.fase) == "qualifiche":
 		_classifica_qualifiche()
 	else:
@@ -458,6 +480,11 @@ func cronaca(t: String, tipo := "info") -> void:
 			col = Color(0.4, 1.0, 0.5)
 		"ordine", "giro":
 			col = Color(0.55, 0.8, 1.0)
+	cr_voci.append(t)
+	if cr_voci.size() > 400:
+		cr_voci.pop_front()
+	if tv_cosa == "cronaca":
+		_tv_disegna.call_deferred()
 	var l := UI.testo(t, 20, col, false, LARG_DX - 30)
 	cronaca_box.add_child(l)
 	while cronaca_box.get_child_count() > 14:
@@ -467,6 +494,108 @@ func cronaca(t: String, tipo := "info") -> void:
 	_taglia_cronaca.call_deferred()
 
 ## Toglie le righe più vecchie che non entrano tutte intere nella cronaca.
+## Un nuovo turno nella cronaca (le righe seguenti gli appartengono).
+func voce_turno(n: int) -> void:
+	cr_voci.append("§Turno %d" % n)
+
+## Un telefono richiama sulla TV l'ordine di gioco (con i danni) o la cronaca; con "" si richiude.
+func tv_scheda(cosa: String) -> void:
+	tv_cosa = cosa
+	p_tv.visible = cosa != ""
+	if cosa != "":
+		_tv_disegna()
+
+func _tv_disegna() -> void:
+	if tv_cosa == "" or v.is_empty():
+		return
+	for c in _tv_corpo.get_children():
+		_tv_corpo.remove_child(c)
+		c.queue_free()
+	if tv_cosa == "ordine":
+		_tv_ordine()
+	else:
+		_tv_cronaca()
+
+func _tv_ordine() -> void:
+	_tv_corpo.add_child(UI.testo("ORDINE DI GIOCO E DANNI", 34, UI.GIALLO, true))
+	var zone: Array = Dati.zone(v.regole)
+	var g := GridContainer.new()
+	g.columns = 4 + zone.size() + 1
+	g.add_theme_constant_override("h_separation", 16)
+	g.add_theme_constant_override("v_separation", 8)
+	_tv_corpo.add_child(g)
+	var intest: Array = ["", "Pilota", "Marcia", "Giro"]
+	for z in zone:
+		intest.append(str(z.breve))
+	intest.append("Altro")
+	for t in intest:
+		var l := UI.testo(str(t), 22, UI.GRIGIO)
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		g.add_child(l)
+	var di_turno := int(v.att.auto) if v.att != null else -1
+	var k := 0
+	for i in v.ordine:
+		k += 1
+		var a: Dictionary = v.auto[int(i)]
+		var fuori: bool = int(a.pa) > 0 or bool(a.f)
+		var col := UI.GIALLO if int(i) == di_turno else (UI.GRIGIO if fuori else UI.CHIARO)
+		g.add_child(UI.testo(str(k), 26, col))
+		var nome := UI.testo(str(a.n), 28, Dati.colore_auto(int(a.p)).lightened(0.3) if not fuori else UI.GRIGIO, true)
+		nome.custom_minimum_size.x = 250
+		g.add_child(nome)
+		var m := int(a.m)
+		var lm := UI.testo(Dati.NOMI_MARCE[m] if m > 0 else "-", 26, col)
+		lm.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		g.add_child(lm)
+		var testo_g := "%d di %d" % [clampi(int(a.g), 1, int(v.giri)), int(v.giri)]
+		if int(a.pa) > 0:
+			testo_g = "%d° arrivato" % int(a.pa)
+		elif a.f:
+			testo_g = "ritirato"
+		g.add_child(UI.testo(testo_g, 24, col))
+		for z in zone:
+			var n := int(a.pf[z.id])
+			var lz := UI.testo(str(max(0, n)), 30, Dati.COLORI_ZONE[z.id].lightened(0.35) if n > 1 else UI.ROSSO.lightened(0.2), true)
+			lz.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+			g.add_child(lz)
+		var altro := Interfaccia.testo_danni(v, a).strip_edges().trim_prefix("-").strip_edges().replace("  -  ", ", ")
+		if a.f:
+			altro = str(a.get("w", ""))
+		var la := UI.testo(altro, 20, UI.GRIGIO, false, 280)
+		g.add_child(la)
+	_tv_corpo.add_child(UI.testo("Numeri: punti rimasti in ogni zona; in rosso quelli quasi finiti.", 20, UI.GRIGIO))
+	_tv_chiudi()
+
+func _tv_cronaca() -> void:
+	_tv_corpo.add_child(UI.testo("CRONACA, TURNO PER TURNO", 34, UI.GIALLO, true))
+	# i turni dal più recente; dentro ogni turno le righe nell'ordine in cui sono accadute
+	var gruppi: Array = []
+	var corrente: Array = []
+	var titolo := "Prima del via"
+	for t in cr_voci:
+		if str(t).begins_with("§"):
+			gruppi.append([titolo, corrente])
+			titolo = str(t).substr(1)
+			corrente = []
+		else:
+			corrente.append(str(t))
+	gruppi.append([titolo, corrente])
+	var mostrati := 0
+	for q in range(gruppi.size() - 1, -1, -1):
+		if gruppi[q][1].is_empty() or mostrati >= 12:
+			continue
+		mostrati += 1
+		_tv_corpo.add_child(UI.testo(str(gruppi[q][0]), 28, UI.ROSSO.lightened(0.3), true))
+		for r in gruppi[q][1]:
+			_tv_corpo.add_child(UI.testo(str(r), 22, UI.CHIARO, false, 1180))
+	_tv_chiudi()
+
+func _tv_chiudi() -> void:
+	var b := UI.bottone("Chiudi", 24, UI.FONDO2, 160, 48)
+	b.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	b.pressed.connect(func(): tv_scheda(""))
+	_tv_corpo.add_child(b)
+
 func _taglia_cronaca() -> void:
 	await get_tree().process_frame
 	while cronaca_box.get_child_count() > 1 and cronaca_box.get_combined_minimum_size().y > finestra.size.y:

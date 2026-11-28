@@ -175,6 +175,11 @@ async function entra() {
   }
 }
 
+// Mostra (o nasconde, con '') sulla TV la stessa scheda che è aperta qui.
+function vediTV(c) {
+  try { rete.push(`${RADICE}/${codice}/acts`, { s: uid, k: 'vedi', v: JSON.stringify({ c, t: Date.now() }) }); } catch (e) { /* ok */ }
+}
+
 function manda(az) {
   inviata = stato?.n ?? 0;
   scelta = null;
@@ -275,7 +280,7 @@ function disegna() {
     <div class="ordine">${ordine(io)}<button class="bsch bsch2" data-sch="ordine">Ordine e cronaca</button></div>
     <div class="cruscotto ${tocca ? 'tocca' : ''}">${mia && !prep ? '<canvas id="plancia"></canvas>' : ''}${testa}<div class="azione">${az}</div></div>
     <div class="pista"><canvas id="mappa"></canvas><button id="centra" class="centra">Centra</button><button class="bsch" data-sch="ordine">Ordine e cronaca</button></div></div>`;
-  app.querySelectorAll('.bsch').forEach((b) => { b.onclick = () => { scheda = scheda || 'ordine'; disegnaScheda(); }; });
+  app.querySelectorAll('.bsch').forEach((b) => { b.onclick = () => { scheda = scheda || 'ordine'; vediTV(scheda); disegnaScheda(); }; });
   disegnaScheda();
   app.querySelectorAll('[data-z]').forEach((b) => { b.onclick = () => { assPf[b.dataset.z] += Number(b.dataset.d); disegna(); }; });
   app.querySelectorAll('[data-g]').forEach((b) => { b.onclick = () => { assG = b.dataset.g; disegna(); }; });
@@ -345,7 +350,7 @@ function disegnaScheda() {
     el.id = 'scheda';
     el.innerHTML = '<div class="sch-testa"><button data-t="ordine">Ordine di gioco</button><button data-t="cronaca">Cronaca</button><button data-t="">Chiudi</button></div><div class="sch-corpo"></div>';
     document.body.appendChild(el);
-    el.querySelectorAll('button').forEach((b) => { b.onclick = () => { scheda = b.dataset.t; if (scheda) { const c = el.querySelector('.sch-corpo'); c.scrollTop = 0; } disegnaScheda(); }; });
+    el.querySelectorAll('button').forEach((b) => { b.onclick = () => { scheda = b.dataset.t; if (scheda) { const c = el.querySelector('.sch-corpo'); c.scrollTop = 0; } vediTV(scheda); disegnaScheda(); }; });
   }
   el.querySelectorAll('.sch-testa button').forEach((b) => b.classList.toggle('su', b.dataset.t === scheda));
   const corpo = el.querySelector('.sch-corpo');
@@ -353,16 +358,35 @@ function disegnaScheda() {
   const io = stato.auto.findIndex((a) => a.u === uid);
   if (scheda === 'ordine') {
     const att = stato.att;
+    const DZ = { musetto: 'senza musetto (max 3a)', potenza: 'motore senza potenza', affidabile: 'motore da controllare', sospensioni: 'sospensioni rotte' };
     corpo.innerHTML = stato.ordine.map((i, k) => {
       const a = stato.auto[i];
       const fuori = a.pa > 0 || a.f;
-      const stt = a.pa > 0 ? `arrivato ${a.pa}°` : a.f ? 'ritirato' : `giro ${Math.max(1, Math.min(a.g, stato.giri))} di ${stato.giri}`;
-      return `<div class="riga ${att && att.auto === i ? 'turno' : ''} ${i === io ? 'io' : ''} ${fuori ? 'via' : ''}"><span class="p">${k + 1}</span><span class="col" style="background:${colore(a.p)}"></span>
-        <span class="n">${esc(a.n)}</span><span class="p">${stt}</span><span class="m" style="background:${COL_MARCE[a.m]};color:${a.m === 1 ? '#111' : '#fff'}">${a.m > 0 ? MARCE[a.m] : '-'}</span></div>`;
+      const stt = a.pa > 0 ? `arrivato ${a.pa}°` : a.f ? `ritirato: ${esc(a.w)}` : `giro ${Math.max(1, Math.min(a.g, stato.giri))} di ${stato.giri}`;
+      const zone = ZONE[stato.regole].map(([id, n, c]) =>
+        `<div class="zona ${a.pf[id] <= 1 ? 'poco' : ''}" style="border-color:${c}"><span>${n}</span><b>${Math.max(0, a.pf[id])}</b></div>`).join('');
+      let extra = [];
+      if (stato.kers) extra.push(`KERS ${a.pk || 0}`);
+      if (stato.lari) extra.push(`meccanici ${a.pm || 0}`);
+      if (stato.str) extra.push(`Nitro ${a.ni ? 'pronto' : 'usato'}`);
+      if (stato.mon) extra.push(`gomme ${(GOMME[a.gt] || 'dure').toLowerCase()}`);
+      for (const z of Object.values(a.dz || {})) if (DZ[z]) extra.push(DZ[z]);
+      return `<div class="origa ${att && att.auto === i ? 'turno' : ''} ${i === io ? 'io' : ''} ${fuori ? 'via' : ''}">
+        <div class="riga"><span class="p">${k + 1}</span><span class="col" style="background:${colore(a.p)}"></span>
+        <span class="n">${esc(a.n)}</span><span class="p">${stt}</span><span class="m" style="background:${COL_MARCE[a.m]};color:${a.m === 1 ? '#111' : '#fff'}">${a.m > 0 ? MARCE[a.m] : '-'}</span></div>
+        ${fuori ? '' : `<div class="zone">${zone}</div>`}${extra.length ? `<div class="extra">${esc(extra.join(' - '))}</div>` : ''}</div>`;
     }).join('');
   } else {
-    const cr = (stato.cr || stato.log || []).slice().reverse();
-    corpo.innerHTML = `<div class="log">${cr.length ? cr.map((t) => `<div>${esc(t)}</div>`).join('') : '<div>Ancora niente da raccontare.</div>'}</div>`;
+    // la cronaca turno per turno: i turni dal più recente, dentro ogni turno le righe nell'ordine in cui sono accadute
+    const gruppi = [];
+    let cur = { t: 'Prima del via', r: [] };
+    for (const t of (stato.cr || [])) {
+      if (String(t).startsWith('§')) { gruppi.push(cur); cur = { t: String(t).slice(1), r: [] }; } else cur.r.push(t);
+    }
+    gruppi.push(cur);
+    const pieni = gruppi.filter((g) => g.r.length).reverse();
+    corpo.innerHTML = `<div class="log">${pieni.length ? pieni.map((g) => `<h3>${esc(g.t)}</h3>${g.r.map((t) => `<div>${esc(t)}</div>`).join('')}`).join('')
+      : '<div>Ancora niente da raccontare.</div>'}</div>`;
   }
   corpo.scrollTop = alto;
 }
