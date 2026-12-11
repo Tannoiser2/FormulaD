@@ -33,6 +33,7 @@ var distanza := 20.0
 var imbardata := 0.0
 var inclinazione := 1.05
 var _bersaglio_t := Vector3.ZERO
+var _tw_raddrizza: Tween
 var _distanza_t := 20.0
 var _tocchi := {}
 var _mosso := false
@@ -173,6 +174,18 @@ func inquadra(caselle: Array, margine := 2.2, comunque := false) -> void:
 	_bersaglio_t = (lo + hi) * 0.5
 	var ampiezza: float = max(hi.x - lo.x, (hi.z - lo.z) * 1.5)
 	_distanza_t = clamp(ampiezza * 1.25 + margine * 2.0, 5.0, 26.0)
+
+## Riporta la mappa dritta (nord in alto) con un movimento morbido, per la via più corta.
+func raddrizza() -> void:
+	if not segui:
+		return
+	var t := roundf(imbardata / TAU) * TAU
+	if absf(imbardata - t) < 0.01:
+		return
+	if _tw_raddrizza != null and _tw_raddrizza.is_valid():
+		_tw_raddrizza.kill()
+	_tw_raddrizza = create_tween()
+	_tw_raddrizza.tween_property(self, "imbardata", t, 0.6).set_trans(Tween.TRANS_SINE)
 
 # ------------------------------------------------------------------ auto
 

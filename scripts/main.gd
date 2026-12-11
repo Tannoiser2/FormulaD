@@ -602,6 +602,8 @@ func _ciclo() -> void:
 			break
 		var a: Dictionary = m.s.auto[m.s.attesa.auto]
 		var curva := _casella_curva(m, a)
+		if a.tipo != "ia":
+			mondo.raddrizza()
 		if m.s.attesa.tipo == "mossa" and (a.tipo != "ia" or mondo.velocita < 3.0):
 			mondo.mostra_opzioni(vista.att.opz, a.c, true, curva)
 		else:
