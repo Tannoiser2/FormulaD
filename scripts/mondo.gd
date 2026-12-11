@@ -176,8 +176,8 @@ func inquadra(caselle: Array, margine := 2.2, comunque := false) -> void:
 	_distanza_t = clamp(ampiezza * 1.25 + margine * 2.0, 5.0, 26.0)
 
 ## Riporta la mappa dritta (nord in alto) con un movimento morbido, per la via più corta.
-func raddrizza() -> void:
-	if not segui:
+func raddrizza(forza := false) -> void:
+	if not segui and not forza:
 		return
 	var t := roundf(imbardata / TAU) * TAU
 	if absf(imbardata - t) < 0.01:

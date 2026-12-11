@@ -193,6 +193,8 @@ func _comando(cosa: String) -> void:
 			mondo.segui = not mondo.segui
 			rete.salva("fd_segui", "1" if mondo.segui else "0")
 			hud.segna_segui(mondo.segui)
+		"ricentra":
+			_ricentra()
 		"anteprima":
 			_anteprima()
 		"menu":
@@ -626,6 +628,20 @@ func _ciclo() -> void:
 		break
 	_gira = false
 	_prova_azioni()
+
+## Tasto «Ricentra»: mappa dritta e telecamera sulla vettura che deve muovere (anche a telecamera ferma).
+func _ricentra() -> void:
+	if motore == null or motore.s.attesa == null:
+		return
+	var a: Dictionary = motore.s.auto[motore.s.attesa.auto]
+	if str(a.c) == "":
+		return
+	var punti: Array = [str(a.c)] + _casella_curva(motore, a)
+	if motore.s.attesa.tipo == "mossa":
+		for o in hud.v.att.get("opz", []):
+			punti.append(str(o.c))
+	mondo.raddrizza(true)
+	mondo.inquadra(punti, 3.5, true)
 
 ## Tocca a un giocatore: oltre alla sua casella la telecamera inquadra, se non è troppo lontana, la prossima curva.
 func _casella_curva(m: Motore, a: Dictionary) -> Array:
