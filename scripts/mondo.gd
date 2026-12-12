@@ -35,12 +35,12 @@ var inclinazione := 1.05
 var _bersaglio_t := Vector3.ZERO
 var _tw_raddrizza: Tween
 var _distanza_t := 20.0
-var _tocchi := {}
+## Gesti con le dita (iPad): un dito sposta, due dita pizzicano, ruotano e inclinano.
+var tocco := ToccoMappa.new()
 var _mosso := false
 var _tasto := 0
 var _premuto_in := Vector2.ZERO
 var _mat_segno := {}
-var _prec_due: Array = []
 ## Detto dall'interfaccia: vero se il punto è sopra un pannello (il tocco non deve arrivare al tabellone).
 var sopra_ui: Callable
 var editor_attivo := false   # l'editor delle piste decide lui cosa segnare sulla mappatura
@@ -570,7 +570,6 @@ func segna_scelta(cid: String) -> void:
 # ------------------------------------------------------------------ visuale: mouse e dita
 
 func _process(d: float) -> void:
-	_due_dita()
 	if replay_attivo and _camera_bordo(d):
 		return
 	if cam.fov != 45 and bordo < 0:
@@ -595,32 +594,6 @@ func _process(d: float) -> void:
 		for cid in segni:
 			for l in segni[cid].get_meta("righe", []):
 				l.visible = mostra or cid == scelta
-
-## Gesti con due dita (iPad): pizzico = avvicina/allontana, dita che girano = ruota il tabellone,
-## dita che scorrono insieme in verticale = inclina, in orizzontale = ruota.
-func _due_dita() -> void:
-	if _tocchi.size() < 2:
-		return
-	var ids := _tocchi.keys()
-	var a1: Vector2 = _tocchi[ids[0]]
-	var b1: Vector2 = _tocchi[ids[1]]
-	if _prec_due.size() == 2:
-		var a0: Vector2 = _prec_due[0]
-		var b0: Vector2 = _prec_due[1]
-		var d0 := a0.distance_to(b0)
-		var d1 := a1.distance_to(b1)
-		var centro := (a1 + b1) * 0.5 - (a0 + b0) * 0.5
-		var ang := wrapf((a1 - b1).angle() - (a0 - b0).angle(), -PI, PI)
-		if d0 > 20 and d1 > 20:
-			_zoom(d0 / d1)
-			_ruota(-ang, 0.0)
-		# le due dita che si spostano insieme
-		if centro.length() > 0.5 and abs(d1 - d0) < centro.length() * 0.7 and abs(ang) < 0.02:
-			if abs(centro.y) > abs(centro.x):
-				_ruota(0.0, centro.y * 0.005)
-			else:
-				_ruota(-centro.x * 0.005, 0.0)
-	_prec_due = [a1, b1]
 
 func _sposta(rel: Vector2) -> void:
 	var alt: float = get_viewport().get_visible_rect().size.y
@@ -690,34 +663,20 @@ func _tocco(p: Vector2) -> void:
 func _unhandled_input(ev: InputEvent) -> void:
 	if pista == null:
 		return
-	if ev is InputEventScreenTouch:
-		if ev.pressed:
-			if sopra_ui.is_valid() and sopra_ui.call(ev.position):
-				return
-			_tocchi[ev.index] = ev.position
-			if _tocchi.size() == 1:
-				_mosso = false
-				_premuto_in = ev.position
-			else:
-				_mosso = true
-				_prec_due = []
-		else:
-			if _tocchi.size() == 1 and not _mosso and _tocchi.has(ev.index):
-				_tocco(ev.position)
-			_tocchi.erase(ev.index)
-			_prec_due = []
-	elif ev is InputEventScreenDrag:
-		if not _tocchi.has(ev.index):
+	if ev is InputEventScreenTouch or ev is InputEventScreenDrag:
+		# un dito appoggiato sull'interfaccia non muove il tabellone
+		if ev is InputEventScreenTouch and ev.pressed and sopra_ui.is_valid() and sopra_ui.call(ev.position):
 			return
-		if _tocchi.size() == 1:
-			if ev.position.distance_to(_premuto_in) > 14:
-				_mosso = true
-			if _mosso:
-				_sposta(ev.relative)
-			_tocchi[ev.index] = ev.position
-		else:
-			# due dita: se ne occupa _due_dita() a ogni fotogramma, guardando tutte e due insieme
-			_tocchi[ev.index] = ev.position
+		if ev is InputEventScreenDrag and not tocco.tocchi.has(ev.index):
+			return
+		var g := tocco.evento(ev)
+		if g["clic"]:
+			_tocco(g["centro"])
+		_zoom(1.0 / g["zoom"])
+		# la mappa gira nello stesso verso delle dita; due dita che salgono: vista più radente
+		_ruota(g["ruota"], g["inclina"] * 0.004)
+		if g["sposta"] != Vector2.ZERO:
+			_sposta(g["sposta"])
 	elif ev is InputEventMouseButton:
 		if ev.device == InputEvent.DEVICE_ID_EMULATION:
 			return
